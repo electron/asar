@@ -5,9 +5,7 @@
   "type": "module",
   "exports": "./lib/asar.js",
   "types": "./lib/asar.d.ts",
-  "bin": {
-    "asar": "bin/asar.mjs"
-  },
+  "bin": "bin/asar.mjs",
   "files": [
     "bin",
     "lib"
@@ -42,7 +40,7 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "glob": "^14.0.2",
+    "glob": "^14.0.6",
     "minimatch": "^11.0.1"
   },
   "devDependencies": {
