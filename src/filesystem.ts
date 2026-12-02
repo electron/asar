@@ -35,6 +35,8 @@ export type FilesystemLinkEntry = {
 
 export type FilesystemEntry = FilesystemDirectoryEntry | FilesystemFileEntry | FilesystemLinkEntry;
 
+type ResolvedEntry = { entry: FilesystemEntry; path: string };
+
 export class Filesystem {
   private src: string;
   private header: FilesystemEntry;
@@ -82,6 +84,15 @@ export class Filesystem {
     depth: number = 0,
     visited: Set<string> = new Set(),
   ): FilesystemEntry | undefined {
+    return this.walkDirectory(p, create, depth, visited)?.entry;
+  }
+
+  private walkDirectory(
+    p: string,
+    create: boolean,
+    depth: number,
+    visited: Set<string>,
+  ): ResolvedEntry | undefined {
     let json = this.header;
     const dirs = p.split(path.sep);
     for (let i = 0; i < dirs.length; i++) {
@@ -109,14 +120,14 @@ export class Filesystem {
               throw new Error(`"${p}": too many levels of symbolic links (>${SYMLINK_MAX_DEPTH})`);
             }
             visited.add(resolvedPath);
-            return this.searchNodeFromDirectory(resolvedPath, false, depth + 1, visited);
+            return this.walkDirectory(resolvedPath, false, depth + 1, visited);
           }
         } else {
           throw new Error('Unexpected directory state while traversing: ' + p);
         }
       }
     }
-    return json;
+    return { entry: json, path: p };
   }
 
   searchNodeFromPath(p: string) {
@@ -339,25 +350,32 @@ export class Filesystem {
     // Kept for signature compatibility; file link cycles are tracked in getFile.
     _visited: Set<string> = new Set(),
   ): FilesystemEntry | undefined {
+    return this.lookupNode(p, depth)?.entry;
+  }
+
+  private lookupNode(p: string, depth: number): ResolvedEntry | undefined {
     // Lookups must not mutate the (cached) header, so don't create missing directories.
     // Directory symlinks in the parent path are always followed (like lstat);
     // followLinks only applies to the last component, in getFile.
     // Each directory walk tracks its own cycles, since a later file link hop may
     // legitimately pass through the same directory link again. `depth` is still
     // carried over, so the total number of hops stays capped.
-    const node = this.searchNodeFromDirectory(path.dirname(p), false, depth, new Set());
-    if (!node) {
+    const parent = this.walkDirectory(path.dirname(p), false, depth, new Set());
+    if (!parent) {
       return undefined;
     }
     const name = path.basename(p);
     if (name) {
-      if (!('files' in node)) {
+      if (!('files' in parent.entry)) {
         return undefined;
       }
       // The header is parsed from JSON, so guard against Object.prototype members.
-      return Object.hasOwn(node.files, name) ? node.files[name] : undefined;
+      if (!Object.hasOwn(parent.entry.files, name)) {
+        return undefined;
+      }
+      return { entry: parent.entry.files[name], path: path.join(parent.path, name) };
     } else {
-      return node;
+      return parent;
     }
   }
 
@@ -367,15 +385,24 @@ export class Filesystem {
     depth: number = 0,
     visited: Set<string> = new Set(),
   ): FilesystemEntry {
-    const info = this.getNode(p, followLinks, depth);
+    return this.resolveFile(p, followLinks, depth, visited).entry;
+  }
+
+  resolveFile(
+    p: string,
+    followLinks: boolean = true,
+    depth: number = 0,
+    visited: Set<string> = new Set(),
+  ): ResolvedEntry {
+    const info = this.lookupNode(p, depth);
 
     if (!info) {
       throw new Error(`"${p}" was not found in this archive`);
     }
 
     // if followLinks is false we don't resolve symlinks
-    if ('link' in info && followLinks) {
-      const link = (info as FilesystemLinkEntry).link;
+    if ('link' in info.entry && followLinks) {
+      const link = info.entry.link;
       if (visited.has(link)) {
         throw new Error(`"${p}": circular symlink detected at "${link}"`);
       }
@@ -383,7 +410,7 @@ export class Filesystem {
         throw new Error(`"${p}": too many levels of symbolic links (>${SYMLINK_MAX_DEPTH})`);
       }
       visited.add(link);
-      return this.getFile(link, followLinks, depth + 1, visited);
+      return this.resolveFile(link, followLinks, depth + 1, visited);
     } else {
       return info;
     }
