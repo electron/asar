@@ -361,11 +361,11 @@ export function listPackage(archivePath: string, options: ListOptions) {
 
 export function extractFile(archivePath: string, filename: string, followLinks: boolean = true) {
   const filesystem = readFilesystemSync(archivePath);
-  const fileInfo = filesystem.getFile(filename, followLinks);
+  const { entry: fileInfo, path: resolvedPath } = filesystem.resolveFile(filename, followLinks);
   if ('link' in fileInfo || 'files' in fileInfo) {
     throw new Error('Expected to find file at: ' + filename + ' but found a directory or link');
   }
-  return readFileSync(filesystem, filename, fileInfo);
+  return readFileSync(filesystem, resolvedPath, fileInfo);
 }
 
 export function extractAll(archivePath: string, dest: string) {
@@ -399,7 +399,7 @@ export function extractAll(archivePath: string, dest: string) {
     // Remove leading slash
     const filename = fullPath.substr(1);
     const destFilename = ensureWithin(dest, filename);
-    const file = filesystem.getFile(filename, followLinks);
+    const { entry: file, path: resolvedPath } = filesystem.resolveFile(filename, followLinks);
     if ('files' in file) {
       // it's a directory, create it and continue with the next entry
       fs.mkdirpSync(destFilename);
@@ -424,7 +424,9 @@ export function extractAll(archivePath: string, dest: string) {
       try {
         let content: Buffer;
         if (file.unpacked) {
-          content = fs.readFileSync(path.join(`${filesystem.getRootPath()}.unpacked`, filename));
+          content = fs.readFileSync(
+            ensureWithin(`${filesystem.getRootPath()}.unpacked`, resolvedPath),
+          );
         } else if (file.size <= 0) {
           content = Buffer.alloc(0);
         } else {
