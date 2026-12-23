@@ -96,6 +96,15 @@ describe('api', () => {
     return compFileLists(actual, expected);
   });
 
+  it('should look up nested files using forward slashes on all platforms', async () => {
+    const archive = 'tmp/nested.asar';
+    const file = 'dir2/subdir/file2.png';
+    await createPackage('test/input/packthis-subdir', archive);
+    const expected = await fs.readFile(path.join('test/input/packthis-subdir', file));
+    expect(statFile(archive, file)).toEqual(statFile(archive, path.normalize(file)));
+    expect(extractFile(archive, file)).toEqual(expected);
+  });
+
   it('should extract a binary file from archive', async () => {
     const actual = extractFile('test/input/extractthis.asar', 'dir2/file2.png');
     const expected = await fs.readFile('test/expected/extractthis/dir2/file2.png');
