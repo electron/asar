@@ -139,6 +139,26 @@ describe('filesystem', () => {
       );
     });
 
+    it.skipIf(process.platform === 'win32')(
+      'reads unpacked files through archive symlinks',
+      async () => {
+        const src = createFixture('unpacked-dir-link', { 'real/sub/file.bin': 'payload' });
+        fs.symlinkSync('real', path.join(src, 'alias'));
+        fs.symlinkSync(path.join('alias', 'sub', 'file.bin'), path.join(src, 'file-link'));
+        const dest = path.join(testRunDir, 'unpacked-dir-link.asar');
+        await createPackageWithOptions(src, dest, { unpack: '*.bin' });
+
+        const actual = path.join('real', 'sub', 'file.bin');
+        expect(statFile(dest, actual)).toMatchObject({ unpacked: true });
+        expect(extractFile(dest, actual).toString()).toBe('payload');
+        expect(extractFile(dest, path.join('alias', 'sub', 'file.bin'), false).toString()).toBe(
+          'payload',
+        );
+        expect(extractFile(dest, 'file-link').toString()).toBe('payload');
+        expect(() => extractFile(dest, 'file-link', false)).toThrow(/directory or link/);
+      },
+    );
+
     it('should resolve a directory symlink whose target is under another symlink', async () => {
       if (process.platform === 'win32') return;
       const src = createFixture('chained-dir-link', {
