@@ -83,7 +83,7 @@ export class Filesystem {
     visited: Set<string> = new Set(),
   ): FilesystemEntry | undefined {
     let json = this.header;
-    const dirs = p.split(path.sep);
+    const dirs = process.platform === 'win32' ? p.split(/[\\/]/) : p.split('/');
     for (let i = 0; i < dirs.length; i++) {
       const dir = dirs[i];
       if (dir !== '.') {
