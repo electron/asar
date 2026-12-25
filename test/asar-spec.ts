@@ -402,6 +402,54 @@ describe('asar', () => {
       expect(extractFile(dest, 'root.txt').toString()).toBe('root content');
     });
 
+    it('should write children of an unpacked directory outside the archive', async () => {
+      const dest = path.join(testRunDir, 'stream-unpacked-dir.asar');
+      const file = (name: string, content: string): AsarStreamType => ({
+        type: 'file',
+        path: name,
+        unpacked: false,
+        streamGenerator: () => Readable.from(Buffer.from(content)),
+        stat: { mode: 0o644, size: Buffer.byteLength(content) },
+      });
+
+      await createPackageFromStreams(dest, [
+        { type: 'directory', path: 'assets', unpacked: true },
+        file('assets/child.txt', 'child'),
+        file('other.txt', 'other'),
+      ]);
+
+      expect(extractFile(dest, 'other.txt').toString()).toBe('other');
+      expect(statFile(dest, 'assets/child.txt')).toMatchObject({ unpacked: true });
+      expect(extractFile(dest, 'assets/child.txt').toString()).toBe('child');
+    });
+
+    it.skipIf(process.platform === 'win32')(
+      'should recreate links in an unpacked stream directory',
+      async () => {
+        const dest = path.join(testRunDir, 'stream-unpacked-link.asar');
+        await createPackageFromStreams(dest, [
+          { type: 'directory', path: 'assets', unpacked: true },
+          {
+            type: 'file',
+            path: 'assets/child.txt',
+            unpacked: true,
+            streamGenerator: () => Readable.from(Buffer.from('child')),
+            stat: { mode: 0o644, size: 5 },
+          },
+          {
+            type: 'link',
+            path: 'assets/alias',
+            symlink: 'child.txt',
+            unpacked: false,
+            streamGenerator: () => Readable.from([]),
+            stat: { mode: 0o777, size: 0 },
+          },
+        ]);
+
+        expect(fs.readlinkSync(path.join(`${dest}.unpacked`, 'assets', 'alias'))).toBe('child.txt');
+      },
+    );
+
     it('should handle empty file via streams', async () => {
       const streams: AsarStreamType[] = [
         {
