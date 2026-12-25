@@ -288,24 +288,18 @@ export async function createPackageFromStreams(dest: string, streams: AsarStream
           // on disk, so integrity must be computed from the stream.
           { fromStream: true },
         );
+        // The header also inherits the parent directory's unpacked flag.
         files.push({
           filename,
           streamGenerator: stream.streamGenerator,
           link: undefined,
           mode: stream.stat.mode,
-          unpack: stream.unpacked,
+          unpack: filesystem.searchNodeFromPath(filename).unpacked === true,
           duplicate,
         });
         break;
       }
       case 'link':
-        links.push({
-          filename,
-          streamGenerator: stream.streamGenerator,
-          link: stream.symlink,
-          mode: stream.stat.mode,
-          unpack: stream.unpacked,
-        });
         filesystem.insertLink(
           filename,
           stream.unpacked,
@@ -313,6 +307,13 @@ export async function createPackageFromStreams(dest: string, streams: AsarStream
           stream.symlink,
           src,
         );
+        links.push({
+          filename,
+          streamGenerator: stream.streamGenerator,
+          link: stream.symlink,
+          mode: stream.stat.mode,
+          unpack: filesystem.searchNodeFromPath(filename).unpacked === true,
+        });
         break;
     }
     return Promise.resolve();
